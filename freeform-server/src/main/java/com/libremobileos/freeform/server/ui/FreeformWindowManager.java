@@ -3,45 +3,57 @@ package com.libremobileos.freeform.server.ui;
 import static com.libremobileos.freeform.server.Debug.dlog;
 
 import android.app.PendingIntent;
-import android.content.ComponentName;
 import android.content.Context;
 import android.os.Handler;
-import android.util.ArrayMap;
-import android.util.Slog;
 
-import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class FreeformWindowManager {
-    private static final HashMap<String, FreeformWindow> freeformWindows = new HashMap<>(1);
+    private static final ConcurrentHashMap<String, FreeformWindow> freeformWindows = new ConcurrentHashMap<>(4);
     private static final String TAG = "FreeformWindowManager";
 
     public static void addWindow(
             Handler handler, Context context,
             String packageName, String activityName, int userId, int taskId,
             PendingIntent pendingIntent, int width, int height, int densityDpi) {
-        AppConfig appConfig = new AppConfig(packageName, activityName, pendingIntent, userId, taskId);
-        FreeformConfig freeformConfig = new FreeformConfig(width, height, densityDpi);
-        FreeformWindow window = new FreeformWindow(handler, context, appConfig, freeformConfig);
-        dlog(TAG, "addWindow: " + packageName + "/" + activityName + ", freeformId=" + window.getFreeformId()
-                + ", existing freeformWindows=" + freeformWindows);
-        FreeformWindow oldWindow = freeformWindows.get(window.getFreeformId());
+        String freeformId = packageName + "," + activityName + "," + userId;
+        FreeformWindow oldWindow = freeformWindows.remove(freeformId);
         if (oldWindow != null) {
             oldWindow.close();
             oldWindow.destroy("addWindow", false);
         }
-        freeformWindows.put(window.getFreeformId(), window);
+        AppConfig appConfig = new AppConfig(packageName, activityName, pendingIntent, userId, taskId);
+        FreeformConfig freeformConfig = new FreeformConfig(width, height, densityDpi);
+        FreeformWindow window = new FreeformWindow(handler, context, appConfig, freeformConfig);
+        dlog(TAG, "addWindow: " + packageName + "/" + activityName + ", freeformId=" + freeformId
+                + ", existing freeformWindows=" + freeformWindows.keySet());
+        if (window.isWindowDestroyed()) {
+            return;
+        }
+        FreeformWindow raceWindow = freeformWindows.put(freeformId, window);
+        if (raceWindow != null && raceWindow != window) {
+            raceWindow.close();
+            raceWindow.destroy("addWindow:race", false);
+        }
     }
 
     /**
      * @param freeformId packageName,activityName,userId
      */
     public static void removeWindow(String freeformId, Boolean close) {
+        if (freeformId == null) return;
         FreeformWindow removedWindow = freeformWindows.remove(freeformId);
-        if (close && removedWindow != null)
+        if (Boolean.TRUE.equals(close) && removedWindow != null) {
             removedWindow.close();
+        }
     }
 
     public static void removeWindow(String freeformId) {
         removeWindow(freeformId, false /*close*/);
+    }
+
+    public static void removeWindow(String freeformId, FreeformWindow expected) {
+        if (freeformId == null || expected == null) return;
+        freeformWindows.remove(freeformId, expected);
     }
 }

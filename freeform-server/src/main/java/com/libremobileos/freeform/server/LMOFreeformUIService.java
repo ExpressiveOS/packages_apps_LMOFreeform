@@ -1,7 +1,5 @@
 package com.libremobileos.freeform.server;
 
-import static android.content.Context.CONTEXT_IGNORE_SECURITY;
-import static android.content.Context.CONTEXT_INCLUDE_CODE;
 import static android.os.Process.SYSTEM_UID;
 
 import android.app.PendingIntent;
@@ -10,13 +8,9 @@ import android.hardware.display.DisplayManagerInternal;
 import android.os.Binder;
 import android.os.Handler;
 import android.os.IBinder;
-import android.os.RemoteException;
 import android.os.ServiceManager;
-import android.util.ArrayMap;
 import android.util.Slog;
 import android.view.Surface;
-
-import java.util.Map;
 
 import com.libremobileos.freeform.ILMOFreeformDisplayCallback;
 import com.libremobileos.freeform.ILMOFreeformUIService;
@@ -45,9 +39,6 @@ public class LMOFreeformUIService extends ILMOFreeformUIService.Stub {
         SystemServiceHolder.init();
         try {
             ServiceManager.addService(SERVICE_NAME, this);
-            Map<String, IBinder> cache = new ArrayMap<>();
-            cache.put(SERVICE_NAME, this);
-            ServiceManager.initServiceCache(cache);
             Slog.i(TAG, "add SystemService: " + ServiceManager.getService(SERVICE_NAME));
         } catch (Exception e) {
             Slog.e(TAG, "add " + SERVICE_NAME + " service failed: " + e);

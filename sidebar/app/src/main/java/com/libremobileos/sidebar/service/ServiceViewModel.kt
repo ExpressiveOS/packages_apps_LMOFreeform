@@ -17,6 +17,7 @@ import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.HandlerExecutor
+import android.os.Looper
 import android.os.UserHandle
 import android.os.UserManager
 import androidx.appcompat.content.res.AppCompatResources
@@ -65,7 +66,8 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
     private val sharedPrefs = appContext.getSharedPreferences(SidebarApplication.CONFIG, Context.MODE_PRIVATE)
 
     private var appPredictor: AppPredictor? = null
-    private val handlerExecutor = HandlerExecutor(Handler())
+    private var predictionCallbackRegistered = false
+    private val handlerExecutor = HandlerExecutor(Handler(Looper.getMainLooper()))
     private var callbacksRegistered = false
     private var showPredictedApps = sharedPrefs.getBoolean(KEY_SHOW_PREDICTED_APPS, true)
         set(value) {
@@ -90,13 +92,13 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
     private val launcherAppsCallback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String, user: UserHandle) {
             logger.d("onPackageRemoved: $packageName")
-            _sidebarAppList.value.getInfo(packageName, user)?.let {
-                repository.deleteSidebarApp(it.packageName, it.activityName, it.userId)
+            val removed = _sidebarAppList.value.getInfo(packageName, user) ?: return
+            viewModelScope.launch(Dispatchers.IO) {
+                repository.deleteSidebarApp(removed.packageName, removed.activityName, removed.userId)
             }
         }
 
         override fun onPackageAdded(packageName: String, user: UserHandle) {
-
         }
 
         override fun onPackageChanged(packageName: String, user: UserHandle) {
@@ -168,19 +170,21 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
             logger.d("userProfileReceiver received ${intent.action} $user")
             when (intent.action) {
                 ACTION_PROFILE_AVAILABLE -> {
-                    val sidebarApps = repository.getAllSidebarWithoutLiveData() ?: return
-                    val newApps = sidebarApps
-                        .filter { it.userId == userId }
-                        .mapNotNull { entity ->
-                            runCatching { entity.toAppInfo() }
-                                .onFailure { e ->
-                                    logger.e("failed to add entity $entity: $e" )
-                                }
-                                .getOrNull()
-                        }
-                    logger.d("userProfileReceiver added apps: $newApps")
-                    // add them at the top
-                    _sidebarAppList.value = newApps + _sidebarAppList.value
+                    viewModelScope.launch(Dispatchers.IO) {
+                        val sidebarApps = repository.getAllSidebarWithoutLiveData() ?: return@launch
+                        val newApps = sidebarApps
+                            .filter { it.userId == userId }
+                            .mapNotNull { entity ->
+                                runCatching { entity.toAppInfo() }
+                                    .onFailure { e ->
+                                        logger.e("failed to add entity $entity: $e")
+                                    }
+                                    .getOrNull()
+                            }
+                        logger.d("userProfileReceiver added apps: $newApps")
+                        // add them at the top
+                        _sidebarAppList.value = newApps + _sidebarAppList.value.filter { it.userId != userId }
+                    }
                 }
                 ACTION_PROFILE_UNAVAILABLE -> {
                     _sidebarAppList.value = _sidebarAppList.value
@@ -190,12 +194,10 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
         }
     }
 
-    private val sharedPrefsListener = object : OnSharedPreferenceChangeListener {
-        override fun onSharedPreferenceChanged(prefs: SharedPreferences, key: String?) {
-            when (key) {
-                KEY_SHOW_PREDICTED_APPS -> {
-                    showPredictedApps = sharedPrefs.getBoolean(KEY_SHOW_PREDICTED_APPS, true)
-                }
+    private val sharedPrefsListener = OnSharedPreferenceChangeListener { _, key ->
+        when (key) {
+            KEY_SHOW_PREDICTED_APPS -> {
+                showPredictedApps = sharedPrefs.getBoolean(KEY_SHOW_PREDICTED_APPS, true)
             }
         }
     }
@@ -225,16 +227,18 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
     fun unregisterCallbacks() {
         if (!callbacksRegistered) return
         logger.d("unregisterCallbacks")
-        launcherApps.unregisterCallback(launcherAppsCallback)
+        runCatching { launcherApps.unregisterCallback(launcherAppsCallback) }
         sharedPrefs.unregisterOnSharedPreferenceChangeListener(sharedPrefsListener)
-        if (showPredictedApps) unregisterAppPredictionCallback()
-        appContext.unregisterReceiver(userProfileReceiver)
+        unregisterAppPredictionCallback()
+        runCatching { appContext.unregisterReceiver(userProfileReceiver) }
         viewModelScope.coroutineContext.cancelChildren()
         callbacksRegistered = false
     }
 
     fun destroy() {
         logger.d("destroy")
+        unregisterCallbacks()
+        destroyAppPredictor()
         runCatching { viewModelScope.cancel() }
     }
 
@@ -247,23 +251,38 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
     }
 
     private fun registerAppPredictionCallback() {
-        if (appPredictionManager == null) {
+        val manager = appPredictionManager
+        if (manager == null) {
             logger.e("appPredictionManager is null!")
             return
         }
-        appPredictor = appPredictionManager.createAppPredictionSession(
+        val predictor = appPredictor ?: manager.createAppPredictionSession(
             AppPredictionContext.Builder(appContext)
                 .setUiSurface("hotseat")
                 .setPredictedTargetCount(MAX_PREDICTED_APPS)
                 .build()
-        ).apply {
-            registerPredictionUpdates(handlerExecutor, appPredictionCallback)
-            requestPredictionUpdate()
+        ).also { appPredictor = it }
+
+        if (!predictionCallbackRegistered) {
+            predictor.registerPredictionUpdates(handlerExecutor, appPredictionCallback)
+            predictionCallbackRegistered = true
         }
+        predictor.requestPredictionUpdate()
     }
 
     private fun unregisterAppPredictionCallback() {
-        appPredictor?.unregisterPredictionUpdates(appPredictionCallback)
+        if (predictionCallbackRegistered) {
+            predictionCallbackRegistered = false
+            runCatching { appPredictor?.unregisterPredictionUpdates(appPredictionCallback) }
+        }
+        destroyAppPredictor()
+    }
+
+    private fun destroyAppPredictor() {
+        val predictor = appPredictor ?: return
+        appPredictor = null
+        predictionCallbackRegistered = false
+        runCatching { predictor.destroy() }
     }
 
     private fun registerUserProfileReceiver() {
@@ -331,4 +350,3 @@ class ServiceViewModel(private val application: Application): AndroidViewModel(a
         )
     }
 }
-

@@ -1,5 +1,6 @@
 package com.libremobileos.freeform.server.ui
 
+import android.animation.TimeInterpolator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.util.Slog
@@ -8,14 +9,25 @@ import android.view.GestureDetector.SimpleOnGestureListener
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
-import android.view.animation.OvershootInterpolator
 import com.libremobileos.freeform.server.LMOFreeformServiceHolder
 import com.libremobileos.freeform.server.SystemServiceHolder
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-private val HANDLE_SPRING_INTERPOLATOR = OvershootInterpolator(1.6f)
+private const val TOUCH_TAG = "LMOFreeform/TouchListener"
+
+// Zero-dependency damped spring curve matching M3 Expressive fast spatial feel (freeform-server
+// links only against services.core, without androidx.dynamicanimation).
+private val HANDLE_SPRING_INTERPOLATOR = TimeInterpolator { t ->
+    if (t <= 0f) return@TimeInterpolator 0f
+    if (t >= 1f) return@TimeInterpolator 1f
+    val raw = 1.0 - exp(-7.5 * t) * cos(8.8 * t)
+    val endVal = 1.0 - exp(-7.5) * cos(8.8)
+    (raw / endVal).toFloat()
+}
 
 private fun morphIndicator(
     target: View?,
@@ -38,7 +50,7 @@ private fun morphIndicator(
             .scaleX(targetScaleX)
             .scaleY(targetScaleY)
             .alpha(targetAlpha)
-            .setDuration(if (active) 160L else 220L)
+            .setDuration(if (active) 180L else 240L)
             .setInterpolator(HANDLE_SPRING_INTERPOLATOR)
             .start()
     }
@@ -55,7 +67,9 @@ class MoveTouchListener(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(v: View, event: MotionEvent): Boolean {
+        if (window.isDestroyed.get()) return true
         val layout = window.freeformLayout ?: return true
+        if (!layout.isAttachedToWindow) return true
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -73,10 +87,12 @@ class MoveTouchListener(
                 ) {
                     hasDragged = true
                 }
-                window.windowManager.updateViewLayout(layout, window.windowParams.apply {
-                    x = (x + event.rawX - startX).roundToInt()
-                    y = (y + event.rawY - startY).roundToInt()
-                })
+                val dx = event.rawX - startX
+                val dy = event.rawY - startY
+                window.safeUpdateViewLayout {
+                    x = (x + dx).roundToInt()
+                    y = (y + dy).roundToInt()
+                }
                 startX = event.rawX
                 startY = event.rawY
             }
@@ -94,6 +110,7 @@ class MoveTouchListener(
 
 class LeftViewClickListener(private val window: FreeformWindow) : View.OnClickListener {
     override fun onClick(v: View) {
+        if (window.isDestroyed.get()) return
         v.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         window.close()
     }
@@ -104,23 +121,23 @@ class LeftViewClickListener(private val window: FreeformWindow) : View.OnClickLi
  */
 class MaximizeClickListener(private val window: FreeformWindow) : View.OnClickListener {
     companion object {
-        private const val TAG = "LMOFreeform/TouchListener"
+        private const val TAG = TOUCH_TAG
     }
 
     override fun onClick(v: View) {
+        if (window.isDestroyed.get()) return
         v.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-        if (null != window.freeformTaskStackListener) {
-            if (window.freeformTaskStackListener!!.taskId == -1) {
-                Slog.e(TAG, "taskId is -1, can`t move")
-                return
-            }
-            runCatching {
-                SystemServiceHolder.activityTaskManager.moveRootTaskToDisplay(
-                    window.freeformTaskStackListener!!.taskId,
-                    Display.DEFAULT_DISPLAY
-                )
-            }
+        val listener = window.freeformTaskStackListener ?: return
+        if (listener.taskId == -1) {
+            Slog.e(TAG, "taskId is -1, can`t move")
+            return
         }
+        runCatching {
+            SystemServiceHolder.activityTaskManager.moveRootTaskToDisplay(
+                listener.taskId,
+                Display.DEFAULT_DISPLAY
+            )
+        }.onFailure { Slog.e(TAG, "moveRootTaskToDisplay failed", it) }
     }
 }
 
@@ -129,15 +146,19 @@ class MaximizeClickListener(private val window: FreeformWindow) : View.OnClickLi
  */
 class PinClickListener(private val window: FreeformWindow) : View.OnClickListener {
     override fun onClick(v: View) {
+        if (window.isDestroyed.get()) return
         v.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         window.handler.post {
-            window.handleHangUp()
+            if (!window.isDestroyed.get()) {
+                window.handleHangUp()
+            }
         }
     }
 }
 
 class RightViewClickListener(private val displayId: Int) : View.OnClickListener {
     override fun onClick(v: View) {
+        if (displayId == Display.INVALID_DISPLAY) return
         v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         LMOFreeformServiceHolder.back(displayId)
     }
@@ -152,6 +173,7 @@ class ScaleTouchListener(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouch(v: View, event: MotionEvent): Boolean {
+        if (window.isDestroyed.get()) return true
         val rootView = window.freeformRootView ?: return true
         val veilView = window.veilView ?: return true
         val freeformView = window.freeformView ?: return true
@@ -187,26 +209,39 @@ class ScaleTouchListener(
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                 morphIndicator(gripIndicator, active = false, restingAlpha = 1f)
                 v.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                freeformView.surfaceTexture?.let { surfaceTexture ->
-                    window.freeformConfig.width = rootView.layoutParams.width
-                    window.freeformConfig.height = rootView.layoutParams.height
-                    window.handler.post { window.makeSureFreeformInScreen() }
-                    window.measureScale()
-                    LMOFreeformServiceHolder.resizeFreeform(
-                        window,
-                        window.freeformConfig.freeformWidth,
-                        window.freeformConfig.freeformHeight,
-                        window.freeformConfig.densityDpi
-                    )
-                    surfaceTexture.setDefaultBufferSize(
-                        window.freeformConfig.freeformWidth,
-                        window.freeformConfig.freeformHeight
-                    )
-                    val unveilDelay = if (ValueAnimator.areAnimatorsEnabled()) 220L else 0L
-                    window.handler.postDelayed({
-                        rootView.visibility = View.VISIBLE
-                        veilView.visibility = View.GONE
-                    }, unveilDelay)
+                var unveilDelay = 0L
+                try {
+                    freeformView.surfaceTexture?.let { surfaceTexture ->
+                        window.freeformConfig.width = rootView.layoutParams.width
+                        window.freeformConfig.height = rootView.layoutParams.height
+                        window.handler.post { window.makeSureFreeformInScreen() }
+                        window.measureScale()
+                        LMOFreeformServiceHolder.resizeFreeform(
+                            window,
+                            window.freeformConfig.freeformWidth,
+                            window.freeformConfig.freeformHeight,
+                            window.freeformConfig.densityDpi
+                        )
+                        surfaceTexture.setDefaultBufferSize(
+                            window.freeformConfig.freeformWidth,
+                            window.freeformConfig.freeformHeight
+                        )
+                        unveilDelay = if (ValueAnimator.areAnimatorsEnabled()) 220L else 0L
+                    }
+                } catch (e: Exception) {
+                    Slog.e(TOUCH_TAG, "Failed to resize freeform window", e)
+                } finally {
+                    val unveilRunnable = Runnable {
+                        if (!window.isDestroyed.get()) {
+                            rootView.visibility = View.VISIBLE
+                            veilView.visibility = View.GONE
+                        }
+                    }
+                    if (unveilDelay > 0L) {
+                        window.handler.postDelayed(unveilRunnable, unveilDelay)
+                    } else {
+                        unveilRunnable.run()
+                    }
                 }
             }
         }
@@ -225,7 +260,12 @@ class HangUpGestureListener(private val window: FreeformWindow) : SimpleOnGestur
     }
 
     override fun onSingleTapUp(e: MotionEvent): Boolean {
-        window.handler.post { window.handleHangUp() }
+        if (window.isDestroyed.get()) return true
+        window.handler.post {
+            if (!window.isDestroyed.get()) {
+                window.handleHangUp()
+            }
+        }
         return true
     }
 
@@ -235,6 +275,7 @@ class HangUpGestureListener(private val window: FreeformWindow) : SimpleOnGestur
         distanceX: Float,
         distanceY: Float
     ): Boolean {
+        if (window.isDestroyed.get()) return true
         if (!isValidMotionEvent(e1) || !isValidMotionEvent(e2)) {
             return true
         }
@@ -251,15 +292,12 @@ class HangUpGestureListener(private val window: FreeformWindow) : SimpleOnGestur
         val newX = (startX + e2.rawX - e1RawX).roundToInt()
         val newY = (startY + e2.rawY - e1RawY).roundToInt()
 
-        try {
-            window.handler.post {
-                val layout = window.freeformLayout ?: return@post
-                window.windowManager.updateViewLayout(layout, window.windowParams.apply {
-                    x = newX
-                    y = newY
-                })
+        window.handler.post {
+            window.safeUpdateViewLayout {
+                x = newX
+                y = newY
             }
-        } catch (_: Exception) {}
+        }
         return true
     }
 

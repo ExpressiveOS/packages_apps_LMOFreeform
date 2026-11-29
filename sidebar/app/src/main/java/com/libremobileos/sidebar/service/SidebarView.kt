@@ -188,12 +188,24 @@ class SidebarView(
             }
 
             runCatching {
-                lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
                 windowManager.addView(composeView, layoutParams)
+                lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
                 isShowing = true
                 attachInitialPreDrawSetup(reducedMotion = reducedMotion)
             }.onFailure {
                 logger.e("failed to add sidebar view: ", it)
+                clearBlurDrawable()
+                isShowing = false
+                isDismissing = false
+                sidebarDismissingState.value = false
+                runCatching {
+                    if (
+                        lifecycleRegistry.currentState != Lifecycle.State.DESTROYED &&
+                        lifecycleRegistry.currentState != Lifecycle.State.INITIALIZED
+                    ) {
+                        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+                    }
+                }
             }
         }
     }

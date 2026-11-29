@@ -20,7 +20,6 @@ import com.libremobileos.sidebar.bean.AppInfo
 import com.libremobileos.sidebar.utils.Logger
 import com.libremobileos.sidebar.utils.getBadgedIcon
 import com.libremobileos.sidebar.utils.getSidebarFilteredUsers
-import com.libremobileos.sidebar.utils.getInfo
 import com.libremobileos.sidebar.utils.isResizeableActivity
 import com.libremobileos.sidebar.utils.isSidebarUserAllowed
 import kotlinx.coroutines.Dispatchers
@@ -30,15 +29,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.text.Collator
 import java.util.Collections
-import java.util.Locale
 
 /**
  * @author KindBrave
  * @since 2023/10/25
  */
-class AllAppViewModel(private val application: Application): AndroidViewModel(application) {
+class AllAppViewModel(private val application: Application) : AndroidViewModel(application) {
     private val logger = Logger("AllAppViewModel")
-    private val allAppList = ArrayList<AppInfo>()
+    private val listLock = Any()
     val appListFlow: StateFlow<List<AppInfo>>
         get() = _appList.asStateFlow()
     private val _appList = MutableStateFlow<List<AppInfo>>(emptyList())
@@ -54,7 +52,6 @@ class AllAppViewModel(private val application: Application): AndroidViewModel(ap
     private val userProfileReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             logger.d("userProfileReceiver received ${intent.action}")
-            allAppList.clear()
             initAllAppList()
         }
     }
@@ -62,56 +59,80 @@ class AllAppViewModel(private val application: Application): AndroidViewModel(ap
     private val launcherAppsCallback = object : LauncherApps.Callback() {
         override fun onPackageRemoved(packageName: String, user: UserHandle) {
             logger.d("onPackageRemoved: $packageName")
+            val userId = user.identifier
             viewModelScope.launch(Dispatchers.IO) {
-                allAppList.remove(allAppList.getInfo(packageName, user))
-                _appList.value = allAppList.toList()
-            _isLoading.value = false
+                synchronized(listLock) {
+                    _appList.value = _appList.value.filterNot {
+                        it.packageName == packageName && it.userId == userId
+                    }
+                }
+                _isLoading.value = false
             }
         }
 
         override fun onPackageAdded(packageName: String, user: UserHandle) {
             logger.d("onPackageAdded: $packageName")
             viewModelScope.launch(Dispatchers.IO) {
-                allAppList.remove(allAppList.getInfo(packageName, user))
-            }
-
-            runCatching {
-                val info = application.packageManager.getApplicationInfo(packageName, PackageManager.GET_ACTIVITIES)
-                val launchIntent = application.packageManager.getLaunchIntentForPackage(packageName)
                 val userId = user.identifier
-                if (!userManager.isSidebarUserAllowed(userId)) {
-                    logger.d("onPackageAdded: $packageName userId=$userId not allowed")
-                    return
-                }
-                if (launchIntent != null && launchIntent.component != null) {
-                    if (!application.isResizeableActivity(launchIntent.component!!)) {
-                        logger.d("onPackageAdded: activity not resizeable, skipped ${launchIntent.component}")
-                        return
-                    }
-                    viewModelScope.launch(Dispatchers.IO) {
-                        allAppList.add(
+                val newEntry = try {
+                    if (!userManager.isSidebarUserAllowed(userId)) {
+                        logger.d("onPackageAdded: $packageName userId=$userId not allowed")
+                        null
+                    } else {
+                        val info = application.packageManager.getApplicationInfo(
+                            packageName,
+                            PackageManager.GET_ACTIVITIES
+                        )
+                        val launchIntent = application.packageManager.getLaunchIntentForPackage(packageName)
+                        val component = launchIntent?.component
+                        if (component == null) {
+                            null
+                        } else if (!application.isResizeableActivity(component)) {
+                            logger.d("onPackageAdded: activity not resizeable, skipped $component")
+                            null
+                        } else {
                             AppInfo(
                                 info.loadLabel(application.packageManager).toString(),
                                 application.getBadgedIcon(info, user),
                                 info.packageName,
-                                launchIntent.component!!.className,
+                                component.className,
                                 userId
                             )
-                        )
-                        Collections.sort(allAppList, appComparator)
-                        _appList.value = allAppList.toList()
-            _isLoading.value = false
+                        }
                     }
+                } catch (_: PackageManager.NameNotFoundException) {
+                    logger.d("onPackageAdded: package disappeared $packageName")
+                    null
+                } catch (e: Exception) {
+                    logger.e("onPackageAdded: error in $packageName", e)
+                    null
                 }
+
+                synchronized(listLock) {
+                    val updated = _appList.value
+                        .filterNot { it.packageName == packageName && it.userId == userId }
+                        .toMutableList()
+                    if (newEntry != null) {
+                        updated.add(newEntry)
+                        Collections.sort(updated, appComparator)
+                    }
+                    _appList.value = updated.toList()
+                }
+                _isLoading.value = false
             }
-                .onFailure { logger.e("onPackageAdded: error in $packageName", it) }
         }
 
         override fun onPackageChanged(packageName: String, user: UserHandle) {
             logger.d("onPackageChanged: $packageName")
-            val appInfo = application.packageManager.getApplicationInfo(packageName, 0)
-            if (!appInfo.enabled) {
+            try {
+                val appInfo = application.packageManager.getApplicationInfo(packageName, 0)
+                if (!appInfo.enabled) {
+                    onPackageRemoved(packageName, user)
+                }
+            } catch (_: PackageManager.NameNotFoundException) {
                 onPackageRemoved(packageName, user)
+            } catch (e: Exception) {
+                logger.e("onPackageChanged: error in $packageName", e)
             }
         }
 
@@ -120,7 +141,6 @@ class AllAppViewModel(private val application: Application): AndroidViewModel(ap
             user: UserHandle?,
             replacing: Boolean
         ) {
-
         }
 
         override fun onPackagesUnavailable(
@@ -128,7 +148,6 @@ class AllAppViewModel(private val application: Application): AndroidViewModel(ap
             user: UserHandle?,
             replacing: Boolean
         ) {
-
         }
     }
 
@@ -150,12 +169,13 @@ class AllAppViewModel(private val application: Application): AndroidViewModel(ap
 
     override fun onCleared() {
         logger.d("onCleared")
-        launcherApps.unregisterCallback(launcherAppsCallback)
-        appContext.unregisterReceiver(userProfileReceiver)
+        runCatching { launcherApps.unregisterCallback(launcherAppsCallback) }
+        runCatching { appContext.unregisterReceiver(userProfileReceiver) }
     }
 
     private fun initAllAppList() {
         viewModelScope.launch(Dispatchers.IO) {
+            val loadedList = ArrayList<AppInfo>()
             userManager.getSidebarFilteredUsers().forEach { userInfo ->
                 val list = launcherApps.getActivityList(null, userInfo.userHandle)
                 list.forEach { info ->
@@ -163,7 +183,7 @@ class AllAppViewModel(private val application: Application): AndroidViewModel(ap
                     if (!application.isResizeableActivity(component)) {
                         logger.d("activity not resizeable, skipped $component")
                     } else {
-                        allAppList.add(
+                        loadedList.add(
                             AppInfo(
                                 info.label.toString(),
                                 info.getBadgedIcon(0),
@@ -175,8 +195,10 @@ class AllAppViewModel(private val application: Application): AndroidViewModel(ap
                     }
                 }
             }
-            Collections.sort(allAppList, appComparator)
-            _appList.value = allAppList.toList()
+            Collections.sort(loadedList, appComparator)
+            synchronized(listLock) {
+                _appList.value = loadedList.toList()
+            }
             _isLoading.value = false
         }
     }

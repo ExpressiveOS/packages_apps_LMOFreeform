@@ -37,47 +37,46 @@ class MGestureManager(context: Context, private val mListener: MGestureListener)
 
     private inner class SimpleGesture : SimpleOnGestureListener() {
 
-        @Suppress("NOTHING_TO_OVERRIDE", "ACCIDENTAL_OVERRIDE")
         override fun onFling(
-            e1: MotionEvent, e2: MotionEvent, velocityX: Float,
+            e1: MotionEvent?,
+            e2: MotionEvent,
+            velocityX: Float,
             velocityY: Float
         ): Boolean {
-            if (e1.x - e2.x > 0 && abs((e1.x - e2.x).toInt()) > abs((e1.y - e2.y).toInt()) && abs(velocityX) > minVelocity) {
-                return mListener.singleFingerSlipAction(
+            val start = e1 ?: return false
+            val dx = start.x - e2.x
+            val dy = start.y - e2.y
+            return if (dx > 0 && abs(dx.toInt()) > abs(dy.toInt()) && abs(velocityX) > minVelocity) {
+                mListener.singleFingerSlipAction(
                     GestureEvent.SINGLE_GINGER_LEFT_SLIP,
-                    e1,
+                    start,
                     e2,
                     abs(velocityX)
                 )
-            }
-            else if (e1.x - e2.x < 0 && abs((e1.x - e2.x).toInt()) > abs((e1.y - e2.y).toInt()) && abs(velocityX) > minVelocity) {
-                return mListener.singleFingerSlipAction(
+            } else if (dx < 0 && abs(dx.toInt()) > abs(dy.toInt()) && abs(velocityX) > minVelocity) {
+                mListener.singleFingerSlipAction(
                     GestureEvent.SINGLE_GINGER_RIGHT_SLIP,
-                    e1,
+                    start,
                     e2,
                     abs(velocityX)
                 )
-            } else if (e1.y - e2.y > 0 && abs((e1.y - e2.y).toInt()) > abs((e1.x - e2.x).toInt()) && abs(
-                    velocityY
-                ) > minVelocity
-            ) {
-                return mListener.singleFingerSlipAction(
+            } else if (dy > 0 && abs(dy.toInt()) > abs(dx.toInt()) && abs(velocityY) > minVelocity) {
+                mListener.singleFingerSlipAction(
                     GestureEvent.SINGLE_GINGER_UP_SLIP,
-                    e1,
+                    start,
                     e2,
                     abs(velocityY)
                 )
-            } else if (e1.y - e2.y < 0 && abs((e1.y - e2.y).toInt()) > abs((e1.x - e2.x).toInt()) && abs(
-                    velocityY
-                ) > minVelocity
-            ) {
-                return mListener.singleFingerSlipAction(
+            } else if (dy < 0 && abs(dy.toInt()) > abs(dx.toInt()) && abs(velocityY) > minVelocity) {
+                mListener.singleFingerSlipAction(
                     GestureEvent.SINGLE_GINGER_DOWN_SLIP,
-                    e1,
+                    start,
                     e2,
                     abs(velocityY)
                 )
-            } else return true
+            } else {
+                true
+            }
         }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {

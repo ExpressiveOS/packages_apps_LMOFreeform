@@ -14,16 +14,16 @@ abstract class MyDatabase : RoomDatabase() {
     abstract val sidebarAppsDao: SidebarAppsDao
 
     companion object {
+        @Volatile
         private var database: MyDatabase? = null
 
         @Synchronized
         fun getDatabase(context: Context): MyDatabase {
-            if (database == null) {
-                database = Room.databaseBuilder(context.applicationContext, MyDatabase::class.java, "database.db")
-                    .allowMainThreadQueries()
-                    .build()
-            }
-            return database!!
+            return database ?: Room.databaseBuilder(
+                context.applicationContext,
+                MyDatabase::class.java,
+                "database.db"
+            ).build().also { database = it }
         }
     }
 }

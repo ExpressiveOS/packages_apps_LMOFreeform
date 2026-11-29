@@ -15,12 +15,12 @@ import kotlin.math.roundToInt
  */
 class StartFreeformReceiver : BroadcastReceiver() {
     private val logger = Logger(TAG)
+
     companion object {
         private const val TAG = "StartFreeformReceiver"
         private const val ACTION = "com.libremobileos.freeform.START_FREEFORM"
-        private const val INITIAL_MAX_WIDTH = 600
-        private const val INITIAL_MAX_HEIGHT = 600
     }
+
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == ACTION) {
             if (Debug.isDebug) logger.d("onReceive ${intent.extras}")
@@ -30,16 +30,17 @@ class StartFreeformReceiver : BroadcastReceiver() {
             val taskId = intent.getIntExtra("taskId", -1)
 
             if (packageName != null && activityName != null) {
+                if (!LMOFreeformServiceManager.ping()) {
+                    LMOFreeformServiceManager.init()
+                }
                 val sp = context.getSharedPreferences(LMOFreeform.CONFIG, Context.MODE_PRIVATE)
                 val screenWidth = context.resources.displayMetrics.widthPixels
                 val screenHeight = context.resources.displayMetrics.heightPixels
                 val screenDensityDpi = context.resources.displayMetrics.densityDpi
-                
+
                 val freeformWidth = sp.getInt("freeform_width", (screenWidth * 0.6f).roundToInt())
-                    .coerceAtMost(INITIAL_MAX_WIDTH)
                 val freeformHeight = sp.getInt("freeform_height", (screenHeight * 0.5f).roundToInt())
-                    .coerceAtMost(INITIAL_MAX_HEIGHT)
-                
+
                 LMOFreeformServiceManager.createWindow(
                     packageName,
                     activityName,
