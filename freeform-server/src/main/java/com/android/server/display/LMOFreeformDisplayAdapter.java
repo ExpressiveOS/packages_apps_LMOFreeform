@@ -85,7 +85,8 @@ public class LMOFreeformDisplayAdapter extends DisplayAdapter {
             FreeformFlags flags = new FreeformFlags(secure, ownContentOnly, shouldShowSystemDecorations);
             IBinder displayToken = DisplayControl.createVirtualDisplay(
                     name, flags.mSecure, true /* optimizeForPower */,
-                    UNIQUE_ID_PREFIX + name, Process.myUid(), refreshRate);
+                    UNIQUE_ID_PREFIX + name, Process.myUid(),
+                    !flags.mOwnContentOnly /* includeContentFromAllUids */, refreshRate);
             FreeformDisplayDevice device = new FreeformDisplayDevice(
                     displayToken, UNIQUE_ID_PREFIX + name, width, height, densityDpi,
                     refreshRate, presentationDeadlineNanos,
