@@ -70,11 +70,11 @@ fun SidebarCustomizationSettingsPage(
     var transparency by remember {
         mutableFloatStateOf(sharedPrefs.getFloat(SidebarService.SLIDER_TRANSPARENCY, 0.80f))
     }
-    var sliderLength by remember {
-        mutableIntStateOf(sharedPrefs.getInt(SidebarService.SLIDER_LENGTH, 200))
+    var sliderLengthDp by remember {
+        mutableIntStateOf(SidebarService.getSliderLengthDp(sharedPrefs, density))
     }
-    var sliderWidth by remember {
-        mutableIntStateOf(sharedPrefs.getInt(SidebarService.SLIDER_WIDTH, 100))
+    var sliderWidthDp by remember {
+        mutableIntStateOf(SidebarService.getSliderWidthDp(sharedPrefs, density))
     }
     var position by remember {
         mutableIntStateOf(sharedPrefs.getInt(SidebarService.SIDELINE_POSITION_X, 1))
@@ -165,28 +165,32 @@ fun SidebarCustomizationSettingsPage(
                         SliderPreference(
                             title = stringResource(R.string.sidebar_length_title),
                             summary = "",
-                            value = sliderLength.toFloat(),
+                            value = sliderLengthDp.toFloat(),
                             onValueChange = { next ->
-                                val stepped = ((next - 100f) / 20f).roundToInt() * 20 + 100
-                                sliderLength = stepped.coerceIn(100, 500)
+                                val minDp = SidebarService.MIN_SLIDER_LENGTH_DP
+                                val maxDp = SidebarService.MAX_SLIDER_LENGTH_DP
+                                val stepped = ((next - minDp) / 8f).roundToInt() * 8 + minDp
+                                sliderLengthDp = stepped.coerceIn(minDp, maxDp)
                                 sharedPrefs.edit()
-                                    .putInt(SidebarService.SLIDER_LENGTH, sliderLength)
+                                    .putInt(SidebarService.SLIDER_LENGTH_DP, sliderLengthDp)
                                     .apply()
                                 onSettingChanged()
                             },
                             onValueChangeFinished = {},
                             onReset = {
-                                sliderLength = 200
+                                sliderLengthDp = SidebarService.DEFAULT_SLIDER_LENGTH_DP
                                 sharedPrefs.edit()
-                                    .putInt(SidebarService.SLIDER_LENGTH, 200)
+                                    .putInt(SidebarService.SLIDER_LENGTH_DP, sliderLengthDp)
+                                    .remove(SidebarService.SLIDER_LENGTH)
                                     .apply()
                                 onSettingChanged()
                             },
-                            valueRange = 100f..500f,
-                            steps = 19,
+                            valueRange = SidebarService.MIN_SLIDER_LENGTH_DP.toFloat()..
+                                SidebarService.MAX_SLIDER_LENGTH_DP.toFloat(),
+                            steps = 17,
                             displayValue = stringResource(
                                 R.string.sidebar_unit_dp,
-                                (sliderLength / density).roundToInt(),
+                                sliderLengthDp,
                             ),
                         )
                     }
@@ -195,28 +199,32 @@ fun SidebarCustomizationSettingsPage(
                         SliderPreference(
                             title = stringResource(R.string.sidebar_width_title),
                             summary = "",
-                            value = sliderWidth.toFloat(),
+                            value = sliderWidthDp.toFloat(),
                             onValueChange = { next ->
-                                val stepped = ((next - 20f) / 10f).roundToInt() * 10 + 20
-                                sliderWidth = stepped.coerceIn(20, 200)
+                                val minDp = SidebarService.MIN_SLIDER_WIDTH_DP
+                                val maxDp = SidebarService.MAX_SLIDER_WIDTH_DP
+                                val stepped = ((next - minDp) / 4f).roundToInt() * 4 + minDp
+                                sliderWidthDp = stepped.coerceIn(minDp, maxDp)
                                 sharedPrefs.edit()
-                                    .putInt(SidebarService.SLIDER_WIDTH, sliderWidth)
+                                    .putInt(SidebarService.SLIDER_WIDTH_DP, sliderWidthDp)
                                     .apply()
                                 onSettingChanged()
                             },
                             onValueChangeFinished = {},
                             onReset = {
-                                sliderWidth = 100
+                                sliderWidthDp = SidebarService.DEFAULT_SLIDER_WIDTH_DP
                                 sharedPrefs.edit()
-                                    .putInt(SidebarService.SLIDER_WIDTH, 100)
+                                    .putInt(SidebarService.SLIDER_WIDTH_DP, sliderWidthDp)
+                                    .remove(SidebarService.SLIDER_WIDTH)
                                     .apply()
                                 onSettingChanged()
                             },
-                            valueRange = 20f..200f,
-                            steps = 17,
+                            valueRange = SidebarService.MIN_SLIDER_WIDTH_DP.toFloat()..
+                                SidebarService.MAX_SLIDER_WIDTH_DP.toFloat(),
+                            steps = 14,
                             displayValue = stringResource(
                                 R.string.sidebar_unit_dp,
-                                (sliderWidth / density).roundToInt(),
+                                sliderWidthDp,
                             ),
                         )
                     }
@@ -501,8 +509,8 @@ fun SidebarCustomizationSettingsPage(
                 ExpressiveMorphButton(
                     onClick = {
                         transparency = 0.80f
-                        sliderLength = 200
-                        sliderWidth = 100
+                        sliderLengthDp = SidebarService.DEFAULT_SLIDER_LENGTH_DP
+                        sliderWidthDp = SidebarService.DEFAULT_SLIDER_WIDTH_DP
                         position = 1
                         columnCount = 1
                         iconSize = 42
@@ -517,8 +525,10 @@ fun SidebarCustomizationSettingsPage(
 
                         sharedPrefs.edit()
                             .putFloat(SidebarService.SLIDER_TRANSPARENCY, transparency)
-                            .putInt(SidebarService.SLIDER_LENGTH, sliderLength)
-                            .putInt(SidebarService.SLIDER_WIDTH, sliderWidth)
+                            .putInt(SidebarService.SLIDER_LENGTH_DP, sliderLengthDp)
+                            .putInt(SidebarService.SLIDER_WIDTH_DP, sliderWidthDp)
+                            .remove(SidebarService.SLIDER_LENGTH)
+                            .remove(SidebarService.SLIDER_WIDTH)
                             .putInt(SidebarService.SIDELINE_POSITION_X, position)
                             .putInt(SidebarService.SIDEBAR_COLUMNS, columnCount)
                             .putInt(SidebarService.SIDEBAR_ICON_SIZE, iconSize)

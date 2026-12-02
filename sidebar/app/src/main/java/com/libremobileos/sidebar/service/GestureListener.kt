@@ -24,6 +24,11 @@ class GestureListener(private val callback: Callback) : MGestureManager.MGesture
         private const val TAG = "GestureListener"
     }
 
+    fun cancel() {
+        longPressHandler.removeCallbacks(longPressRunnable)
+        isLongPress = false
+    }
+
     override fun singleFingerSlipAction(
         gestureEvent: MGestureManager.GestureEvent?,
         startEvent: MotionEvent?,
@@ -31,7 +36,9 @@ class GestureListener(private val callback: Callback) : MGestureManager.MGesture
         velocity: Float
     ): Boolean {
         if (null != gestureEvent) {
-            if (gestureEvent == MGestureManager.GestureEvent.SINGLE_GINGER_LEFT_SLIP || gestureEvent == MGestureManager.GestureEvent.SINGLE_GINGER_RIGHT_SLIP) {
+            if (gestureEvent == MGestureManager.GestureEvent.SINGLE_GINGER_LEFT_SLIP ||
+                gestureEvent == MGestureManager.GestureEvent.SINGLE_GINGER_RIGHT_SLIP
+            ) {
                 callback.onSwipeToOpen()
             }
             return true
@@ -40,18 +47,24 @@ class GestureListener(private val callback: Callback) : MGestureManager.MGesture
     }
 
     override fun onTouchEvent(event: MotionEvent) {
-        logger.d("onTouchEvent action=${event.action} x=${event.rawX} y=${event.rawY}")
-        when (event.action) {
+        logger.d("onTouchEvent action=${event.actionMasked} x=${event.rawX} y=${event.rawY}")
+        when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 initialTouchX = event.rawX
                 initialTouchY = event.rawY
 
                 isLongPress = false
+                longPressHandler.removeCallbacks(longPressRunnable)
                 longPressHandler.postDelayed(longPressRunnable, 500)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (isLongPress) {
-                    callback.moveSideline((event.rawX - initialTouchX).toInt(), (event.rawY - initialTouchY).toInt(), event.rawX.toInt(), event.rawY.toInt())
+                    callback.moveSideline(
+                        (event.rawX - initialTouchX).toInt(),
+                        (event.rawY - initialTouchY).toInt(),
+                        event.rawX.toInt(),
+                        event.rawY.toInt()
+                    )
                     initialTouchX = event.rawX
                     initialTouchY = event.rawY
                 }

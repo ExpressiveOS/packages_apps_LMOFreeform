@@ -9,7 +9,7 @@
     android:layout_height="wrap_content"
     android:foreground="@drawable/bg_freeform_frame_border"
     app:cardCornerRadius="@dimen/freeform_corner_radius"
-    app:cardElevation="10dp"
+    app:cardElevation="6dp"
     app:cardBackgroundColor="@color/color_surface">
 
     <androidx.constraintlayout.widget.ConstraintLayout
@@ -45,8 +45,8 @@
                 android:tag="packageName"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:layout_marginEnd="6dp"
+                android:layout_marginStart="8dp"
+                android:layout_marginEnd="8dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:fontFamily="google-sans-flex"
@@ -63,30 +63,21 @@
                 android:tag="topDragHandle"
                 android:layout_width="@dimen/drag_handle_width"
                 android:layout_height="@dimen/drag_handle_height"
+                android:layout_marginStart="6dp"
+                android:layout_marginEnd="6dp"
                 android:alpha="0.88"
                 android:importantForAccessibility="no"
                 android:background="@drawable/bg_drag_handle_pill"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintBottom_toBottomOf="parent" />
-
-            <View
-                android:id="@+id/spacer"
-                android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:importantForAccessibility="no"
-                android:tag="spacer"
-                app:layout_constraintStart_toEndOf="@id/topDragHandle"
+                app:layout_constraintStart_toEndOf="@id/packageName"
                 app:layout_constraintEnd_toStartOf="@id/pinView"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_constraintBottom_toBottomOf="parent" />
 
-            <!-- 44x48dp interactive hit containers around crisp 32x28dp M3 Expressive tonal pills -->
+            <!-- 48x48dp accessible hit containers around crisp 32x28dp M3 Expressive tonal pills -->
             <FrameLayout
                 android:id="@+id/pinView"
                 android:tag="pinView"
-                android:layout_width="44dp"
+                android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:clickable="true"
                 android:focusable="true"
@@ -111,7 +102,7 @@
             <FrameLayout
                 android:id="@+id/maximizeView"
                 android:tag="maximizeView"
-                android:layout_width="44dp"
+                android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:clickable="true"
                 android:focusable="true"
@@ -136,7 +127,7 @@
             <FrameLayout
                 android:id="@+id/minimizeView"
                 android:tag="minimizeView"
-                android:layout_width="44dp"
+                android:layout_width="48dp"
                 android:layout_height="48dp"
                 android:clickable="true"
                 android:focusable="true"
@@ -236,7 +227,7 @@
             <FrameLayout
                 android:id="@+id/arrowBack"
                 android:layout_width="56dp"
-                android:layout_height="44dp"
+                android:layout_height="48dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:contentDescription="@string/freeform_navigate_back"

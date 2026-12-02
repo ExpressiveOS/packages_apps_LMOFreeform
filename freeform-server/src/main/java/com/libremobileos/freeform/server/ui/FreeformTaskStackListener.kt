@@ -3,13 +3,8 @@ package com.libremobileos.freeform.server.ui
 import android.app.ActivityManager
 import android.app.ITaskStackListener
 import android.content.ComponentName
-import android.os.Build
-import android.util.Slog
 import android.view.Display
-import android.view.Surface
 import com.libremobileos.freeform.server.Debug.dlog
-import com.libremobileos.freeform.server.LMOFreeformServiceHolder
-import com.libremobileos.freeform.server.SystemServiceHolder
 import kotlin.math.max
 import kotlin.math.min
 
@@ -18,6 +13,7 @@ class FreeformTaskStackListener(
     private val window: FreeformWindow
 ) : ITaskStackListener.Stub() {
 
+    @Volatile
     var taskId = -1
 
     companion object {
@@ -29,15 +25,12 @@ class FreeformTaskStackListener(
     }
 
     override fun onTaskStackChanged() {
-
     }
 
     override fun onActivityPinned(packageName: String, userId: Int, taskId: Int, stackId: Int) {
-
     }
 
     override fun onActivityUnpinned() {
-
     }
 
     override fun onActivityRestartAttempt(
@@ -46,33 +39,27 @@ class FreeformTaskStackListener(
         clearedTask: Boolean,
         wasVisible: Boolean
     ) {
-
     }
 
     override fun onActivityForcedResizable(packageName: String, taskId: Int, reason: Int) {
-
     }
 
     override fun onActivityDismissingDockedTask() {
-
     }
 
     override fun onActivityLaunchOnSecondaryDisplayFailed(
         taskInfo: ActivityManager.RunningTaskInfo?,
         requestedDisplayId: Int
     ) {
-
     }
 
     override fun onActivityLaunchOnSecondaryDisplayRerouted(
         taskInfo: ActivityManager.RunningTaskInfo?,
         requestedDisplayId: Int
     ) {
-
     }
 
     override fun onTaskCreated(taskId: Int, componentName: ComponentName?) {
-
     }
 
     override fun onTaskRemoved(taskId: Int) {
@@ -102,29 +89,32 @@ class FreeformTaskStackListener(
     }
 
     override fun onActivityRequestedOrientationChanged(taskId: Int, requestedOrientation: Int) {
-        if (taskId == this.taskId) {
+        if (taskId == this.taskId && !window.isDestroyed.get()) {
             dlog(TAG, "onTaskRequestedOrientationChanged: $requestedOrientation")
-            val max = max(window.freeformConfig.width, window.freeformConfig.height)
-            val min = min(window.freeformConfig.width, window.freeformConfig.height)
-            val maxHangUp = max(window.freeformConfig.hangUpWidth, window.freeformConfig.hangUpHeight)
-            val minHangUp = min(window.freeformConfig.hangUpWidth, window.freeformConfig.hangUpHeight)
-            when (requestedOrientation) {
-                PORTRAIT -> {
-                    dlog(TAG, "PORTRAIT")
-                    window.freeformConfig.width = min
-                    window.freeformConfig.height = max
-                    window.freeformConfig.hangUpWidth = minHangUp
-                    window.freeformConfig.hangUpHeight = maxHangUp
+            window.handler.post {
+                if (window.isDestroyed.get()) return@post
+                val max = max(window.freeformConfig.width, window.freeformConfig.height)
+                val min = min(window.freeformConfig.width, window.freeformConfig.height)
+                val maxHangUp = max(window.freeformConfig.hangUpWidth, window.freeformConfig.hangUpHeight)
+                val minHangUp = min(window.freeformConfig.hangUpWidth, window.freeformConfig.hangUpHeight)
+                when (requestedOrientation) {
+                    PORTRAIT -> {
+                        dlog(TAG, "PORTRAIT")
+                        window.freeformConfig.width = min
+                        window.freeformConfig.height = max
+                        window.freeformConfig.hangUpWidth = minHangUp
+                        window.freeformConfig.hangUpHeight = maxHangUp
+                    }
+                    LANDSCAPE_1, LANDSCAPE_2 -> {
+                        dlog(TAG, "LANDSCAPE")
+                        window.freeformConfig.width = max
+                        window.freeformConfig.height = min
+                        window.freeformConfig.hangUpWidth = maxHangUp
+                        window.freeformConfig.hangUpHeight = minHangUp
+                    }
                 }
-                LANDSCAPE_1, LANDSCAPE_2 -> {
-                    dlog(TAG, "LANDSCAPE")
-                    window.freeformConfig.width = max
-                    window.freeformConfig.height = min
-                    window.freeformConfig.hangUpWidth = maxHangUp
-                    window.freeformConfig.hangUpHeight = minHangUp
-                }
+                window.changeOrientation()
             }
-            window.handler.post { window.changeOrientation() }
         }
     }
 
@@ -137,11 +127,9 @@ class FreeformTaskStackListener(
     }
 
     override fun onTaskProfileLocked(taskInfo: ActivityManager.RunningTaskInfo, userId: Int) {
-
     }
 
     override fun onBackPressedOnTaskRoot(taskInfo: ActivityManager.RunningTaskInfo?) {
-
     }
 
     override fun onTaskDisplayChanged(taskId: Int, newDisplayId: Int) {
@@ -154,26 +142,20 @@ class FreeformTaskStackListener(
     }
 
     override fun onRecentTaskListUpdated() {
-
     }
 
     override fun onRecentTaskListFrozenChanged(frozen: Boolean) {
-
     }
 
     override fun onTaskFocusChanged(taskId: Int, focused: Boolean) {
-
     }
 
     override fun onActivityRotation(displayId: Int) {
-
     }
 
     override fun onTaskMovedToBack(taskInfo: ActivityManager.RunningTaskInfo?) {
-
     }
 
     override fun onLockTaskModeChanged(mode: Int) {
-
     }
 }

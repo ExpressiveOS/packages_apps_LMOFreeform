@@ -11,8 +11,8 @@ package com.libremobileos.sidebar.ui.sidebar
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Drawable
 import android.os.Bundle
@@ -266,13 +266,18 @@ data class AppInfo(
 private suspend fun loadInstalledApps(context: Context): List<AppInfo> =
     withContext(Dispatchers.IO) {
         val pm = context.packageManager
-        val apps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+        val launcherIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_LAUNCHER)
+        }
+        val activities = pm.queryIntentActivities(
+            launcherIntent,
+            PackageManager.ResolveInfoFlags.of(0L),
+        )
 
-        apps.asSequence()
-            .filter { app ->
-                (app.flags and ApplicationInfo.FLAG_SYSTEM) == 0 &&
-                    app.packageName != context.packageName
-            }
+        activities.asSequence()
+            .mapNotNull { it.activityInfo?.applicationInfo }
+            .filter { app -> app.packageName != context.packageName }
+            .distinctBy { it.packageName }
             .map { app ->
                 AppInfo(
                     label = app.loadLabel(pm).toString(),

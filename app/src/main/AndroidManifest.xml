@@ -12,13 +12,12 @@
 
     <application
         android:name=".LMOFreeform"
-        android:label="@string/app_name"
-        android:persistent="true">
+        android:label="@string/app_name">
 
         <receiver
             android:name=".receiver.StartFreeformReceiver"
             android:exported="true"
-            android:permission="com.libremobileos.permission.START_FREEFORM" >
+            android:permission="com.libremobileos.permission.START_FREEFORM">
             <intent-filter>
                 <action android:name="com.libremobileos.freeform.START_FREEFORM" />
             </intent-filter>

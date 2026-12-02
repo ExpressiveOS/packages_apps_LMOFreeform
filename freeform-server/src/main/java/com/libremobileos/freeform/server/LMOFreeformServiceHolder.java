@@ -2,21 +2,20 @@ package com.libremobileos.freeform.server;
 
 import static com.libremobileos.freeform.server.Debug.dlog;
 
-import android.app.ActivityThread;
-import android.app.IApplicationThread;
 import android.annotation.SuppressLint;
 import android.app.ActivityOptions;
+import android.app.ActivityThread;
+import android.app.IApplicationThread;
 import android.app.PendingIntent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
-import android.os.Bundle;
 import android.os.IBinder;
 import android.os.RemoteException;
 import android.os.SystemClock;
 import android.os.UserHandle;
 import android.util.Slog;
+import android.view.Display;
 import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -40,7 +39,7 @@ public class LMOFreeformServiceHolder {
 
     public static boolean ping() {
         try {
-            return lmoFreeformUIService.ping();
+            return lmoFreeformUIService != null && lmoFreeformUIService.ping();
         } catch (Exception e) {
             Slog.e(TAG, e.toString());
             return false;
@@ -48,9 +47,13 @@ public class LMOFreeformServiceHolder {
     }
 
     public static void createDisplay(FreeformConfig freeformConfig, AppConfig appConfig, Surface surface, ILMOFreeformDisplayCallback callback) {
-        String displayName;
-        displayName = appConfig.getPackageName() + "," + appConfig.getActivityName() + "," + appConfig.getUserId();
-        lmoFreeformService.createFreeform(
+        LMOFreeformService service = lmoFreeformService;
+        if (service == null) {
+            Slog.e(TAG, "createDisplay failed: lmoFreeformService is null");
+            return;
+        }
+        String displayName = appConfig.getPackageName() + "," + appConfig.getActivityName() + "," + appConfig.getUserId();
+        service.createFreeform(
                 displayName,
                 callback,
                 freeformConfig.getFreeformWidth(),
@@ -62,11 +65,11 @@ public class LMOFreeformServiceHolder {
                 surface,
                 freeformConfig.getRefreshRate(),
                 freeformConfig.getPresentationDeadlineNanos()
-                );
+        );
     }
 
     public static boolean startApp(Context context, AppConfig appConfig, int displayId) {
-        dlog(TAG, "startApp $appConfig displayId=$displayId");
+        dlog(TAG, "startApp " + appConfig + " displayId=" + displayId);
         try {
             Intent intent = new Intent();
             intent.setComponent(new ComponentName(appConfig.getPackageName(), appConfig.getActivityName()));
@@ -90,7 +93,7 @@ public class LMOFreeformServiceHolder {
         activityOptions.setCallerDisplayId(displayId);
 
         final IApplicationThread app = ActivityThread.currentActivityThread()
-                    .getApplicationThread();
+                .getApplicationThread();
         try {
             SystemServiceHolder.activityManager.sendIntentSender(
                     app,
@@ -108,11 +111,19 @@ public class LMOFreeformServiceHolder {
         }
     }
 
-    public static void touch(MotionEvent event, int displayId) {
-        lmoFreeformService.injectInputEvent(event, displayId);
+    public static boolean touch(MotionEvent event, int displayId) {
+        LMOFreeformService service = lmoFreeformService;
+        if (service == null || displayId == Display.INVALID_DISPLAY) {
+            return false;
+        }
+        return service.injectInputEvent(event, displayId);
     }
 
     public static void back(int displayId) {
+        LMOFreeformService service = lmoFreeformService;
+        if (service == null || displayId == Display.INVALID_DISPLAY) {
+            return;
+        }
         KeyEvent down = new KeyEvent(
                 SystemClock.uptimeMillis(),
                 SystemClock.uptimeMillis(),
@@ -129,19 +140,19 @@ public class LMOFreeformServiceHolder {
                 0
         );
         up.setSource(InputDevice.SOURCE_KEYBOARD);
-        try {
-            lmoFreeformService.injectInputEvent(down, displayId);
-            lmoFreeformService.injectInputEvent(up, displayId);
-        } catch (Exception ignored) {
-
-        }
+        service.injectInputEvent(down, displayId);
+        service.injectInputEvent(up, displayId);
     }
 
     public static void resizeFreeform(IBinder token, int width, int height, int density) {
-        lmoFreeformUIService.resizeFreeform(token, width, height, density);
+        LMOFreeformUIService uiService = lmoFreeformUIService;
+        if (uiService == null) return;
+        uiService.resizeFreeform(token, width, height, density);
     }
 
     public static void releaseFreeform(IBinder token) {
-        lmoFreeformUIService.releaseFreeform(token);
+        LMOFreeformUIService uiService = lmoFreeformUIService;
+        if (uiService == null) return;
+        uiService.releaseFreeform(token);
     }
 }

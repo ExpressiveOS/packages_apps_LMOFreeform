@@ -50,6 +50,7 @@ import com.libremobileos.sidebar.R
 import com.libremobileos.sidebar.app.SidebarApplication
 import com.libremobileos.sidebar.bean.SidebarAppInfo
 import com.libremobileos.sidebar.service.SidebarMonitorService
+import com.libremobileos.sidebar.service.SidebarService
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -114,11 +115,19 @@ fun SidebarSettingsPage(
                     onCheckedChange = { enabled ->
                         mainChecked = enabled
                         viewModel.setSidebarEnabled(enabled)
-                        val intent = Intent(context, SidebarMonitorService::class.java)
-                        if (enabled || autoEnableChecked) {
-                            context.startService(intent)
+                        val serviceIntent = Intent(context, SidebarService::class.java)
+                        val monitorIntent = Intent(context, SidebarMonitorService::class.java)
+                        if (enabled) {
+                            context.startService(serviceIntent)
+                            context.stopService(monitorIntent)
+                        } else if (autoEnableChecked) {
+                            context.startService(monitorIntent)
                         } else {
-                            context.stopService(intent)
+                            sharedPrefs.edit()
+                                .putBoolean(SidebarMonitorService.KEY_AUTO_ENABLED_TEMP, false)
+                                .apply()
+                            context.stopService(monitorIntent)
+                            context.stopService(serviceIntent)
                         }
                     },
                 )
@@ -148,11 +157,18 @@ fun SidebarSettingsPage(
                             onCheckedChange = { enabled ->
                                 autoEnableChecked = enabled
                                 viewModel.setAutoEnableSelectedAppsEnabled(enabled)
-                                val intent = Intent(context, SidebarMonitorService::class.java)
-                                if (enabled || mainChecked) {
-                                    context.startService(intent)
-                                } else {
-                                    context.stopService(intent)
+                                val serviceIntent = Intent(context, SidebarService::class.java)
+                                val monitorIntent = Intent(context, SidebarMonitorService::class.java)
+                                if (enabled && !mainChecked) {
+                                    context.startService(monitorIntent)
+                                } else if (!enabled) {
+                                    context.stopService(monitorIntent)
+                                    if (!mainChecked) {
+                                        sharedPrefs.edit()
+                                            .putBoolean(SidebarMonitorService.KEY_AUTO_ENABLED_TEMP, false)
+                                            .apply()
+                                        context.stopService(serviceIntent)
+                                    }
                                 }
                             },
                         )
@@ -249,7 +265,6 @@ fun SidebarAppListItem(
         position = position,
         onCheckedChange = { next ->
             appChecked = next
-            appInfo.isSidebarApp = next
             onCheckedChange(next)
         },
     )

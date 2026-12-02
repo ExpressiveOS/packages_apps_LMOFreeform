@@ -4,6 +4,7 @@ import static com.libremobileos.freeform.server.Debug.dlog;
 
 import android.hardware.display.DisplayManagerInternal;
 import android.util.Slog;
+import android.view.Display;
 import android.view.InputEvent;
 import android.view.Surface;
 
@@ -29,12 +30,20 @@ public class LMOFreeformService {
         dlog(TAG, "createFreeform");
     }
 
-    public void injectInputEvent(InputEvent event, int displayId) {
+    public boolean injectInputEvent(InputEvent event, int displayId) {
+        if (event == null || displayId == Display.INVALID_DISPLAY) {
+            return false;
+        }
+        if (SystemServiceHolder.inputManagerService == null) {
+            Slog.w(TAG, "injectInputEvent skipped: inputManagerService is null");
+            return false;
+        }
         try {
             event.setDisplayId(displayId);
-            SystemServiceHolder.inputManagerService.injectInputEvent(event, 0);
+            return SystemServiceHolder.inputManagerService.injectInputEvent(event, 0);
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            Slog.w(TAG, "injectInputEvent failed for displayId=" + displayId, e);
+            return false;
         }
     }
 

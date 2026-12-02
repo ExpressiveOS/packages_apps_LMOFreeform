@@ -15,50 +15,52 @@ object FreeformAnimation {
         moveX: Boolean,
         window: FreeformWindow
     ) {
+        if (window.isDestroyed.get()) return
         val layout = window.freeformLayout ?: return
+        if (!layout.isAttachedToWindow) return
 
         if (!ValueAnimator.areAnimatorsEnabled()) {
-            window.windowManager.updateViewLayout(
-                layout,
-                window.windowParams.apply {
-                    if (moveX) x = end else y = end
-                }
-            )
+            window.safeUpdateViewLayout {
+                if (moveX) x = end else y = end
+            }
             return
         }
 
-        AnimatorSet().apply {
-            play(
-                ValueAnimator.ofInt(start, end).apply {
-                    interpolator = EXPRESSIVE_SPATIAL_INTERPOLATOR
-                    addUpdateListener {
-                        window.windowManager.updateViewLayout(
-                            layout,
-                            window.windowParams.apply {
-                                if (moveX) x = it.animatedValue as Int
-                                else y = it.animatedValue as Int
-                            }
-                        )
-                    }
+        val animatorSet = AnimatorSet()
+        val valueAnimator = ValueAnimator.ofInt(start, end).apply {
+            interpolator = EXPRESSIVE_SPATIAL_INTERPOLATOR
+            addUpdateListener {
+                if (window.isDestroyed.get() || !layout.isAttachedToWindow) {
+                    animatorSet.cancel()
+                    return@addUpdateListener
                 }
-            )
+                val animated = it.animatedValue as Int
+                if (!window.safeUpdateViewLayout {
+                        if (moveX) x = animated else y = animated
+                    }) {
+                    animatorSet.cancel()
+                }
+            }
+        }
+        animatorSet.apply {
+            play(valueAnimator)
             duration = dur
+            window.trackAnimator(this)
             start()
         }
     }
 
     fun toFullScreen(window: FreeformWindow, dur: Long, listener: Animator.AnimatorListener) {
+        if (window.isDestroyed.get()) return
         val layout = window.freeformLayout ?: return
         val rootView = window.freeformRootView ?: return
+        if (!layout.isAttachedToWindow) return
 
         if (!ValueAnimator.areAnimatorsEnabled()) {
-            window.windowManager.updateViewLayout(
-                layout,
-                window.windowParams.apply {
-                    x = 0
-                    y = 0
-                }
-            )
+            window.safeUpdateViewLayout {
+                x = 0
+                y = 0
+            }
             rootView.layoutParams = rootView.layoutParams.apply {
                 width = window.defaultDisplayWidth
                 height = window.defaultDisplayHeight
@@ -69,31 +71,40 @@ object FreeformAnimation {
             return
         }
 
+        val animatorSet = AnimatorSet()
         val xAnim = ValueAnimator.ofInt(window.windowParams.x, 0).apply {
             interpolator = EXPRESSIVE_SPATIAL_INTERPOLATOR
             addUpdateListener {
-                window.windowManager.updateViewLayout(
-                    layout,
-                    window.windowParams.apply {
-                        x = it.animatedValue as Int
-                    }
-                )
+                if (window.isDestroyed.get() || !layout.isAttachedToWindow) {
+                    animatorSet.cancel()
+                    return@addUpdateListener
+                }
+                val animated = it.animatedValue as Int
+                if (!window.safeUpdateViewLayout { x = animated }) {
+                    animatorSet.cancel()
+                }
             }
         }
         val yAnim = ValueAnimator.ofInt(window.windowParams.y, 0).apply {
             interpolator = EXPRESSIVE_SPATIAL_INTERPOLATOR
             addUpdateListener {
-                window.windowManager.updateViewLayout(
-                    layout,
-                    window.windowParams.apply {
-                        y = it.animatedValue as Int
-                    }
-                )
+                if (window.isDestroyed.get() || !layout.isAttachedToWindow) {
+                    animatorSet.cancel()
+                    return@addUpdateListener
+                }
+                val animated = it.animatedValue as Int
+                if (!window.safeUpdateViewLayout { y = animated }) {
+                    animatorSet.cancel()
+                }
             }
         }
         val widthAnim = ValueAnimator.ofInt(window.freeformConfig.width, window.defaultDisplayWidth).apply {
             interpolator = EXPRESSIVE_SPATIAL_INTERPOLATOR
             addUpdateListener {
+                if (window.isDestroyed.get() || !layout.isAttachedToWindow) {
+                    animatorSet.cancel()
+                    return@addUpdateListener
+                }
                 rootView.layoutParams = rootView.layoutParams.apply {
                     width = it.animatedValue as Int
                 }
@@ -102,16 +113,21 @@ object FreeformAnimation {
         val heightAnim = ValueAnimator.ofInt(window.freeformConfig.height, window.defaultDisplayHeight).apply {
             interpolator = EXPRESSIVE_SPATIAL_INTERPOLATOR
             addUpdateListener {
+                if (window.isDestroyed.get() || !layout.isAttachedToWindow) {
+                    animatorSet.cancel()
+                    return@addUpdateListener
+                }
                 rootView.layoutParams = rootView.layoutParams.apply {
                     height = it.animatedValue as Int
                 }
             }
         }
 
-        AnimatorSet().apply {
+        animatorSet.apply {
             playTogether(xAnim, yAnim, widthAnim, heightAnim)
             duration = dur
             addListener(listener)
+            window.trackAnimator(this)
             start()
         }
     }

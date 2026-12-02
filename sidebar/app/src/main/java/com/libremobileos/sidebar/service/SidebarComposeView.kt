@@ -38,7 +38,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -106,11 +105,12 @@ fun SidebarComposeView(
     val railShape = RoundedCornerShape(cornerRadius.dp)
 
     val surfaceModifier = if (showShadow) {
+        val scrimColor = MaterialTheme.colorScheme.scrim
         modifier.shadow(
             elevation = 10.dp,
             shape = railShape,
-            ambientColor = Color.Black.copy(alpha = 0.22f),
-            spotColor = Color.Black.copy(alpha = 0.32f),
+            ambientColor = scrimColor.copy(alpha = 0.22f),
+            spotColor = scrimColor.copy(alpha = 0.32f),
         )
     } else {
         modifier
@@ -193,7 +193,16 @@ fun SidebarComposeView(
                     .fillMaxHeight()
                     .width(gridWidth),
             ) {
-                items(allItems) { item ->
+                items(
+                    items = allItems,
+                    key = { item ->
+                        when (item) {
+                            is SidebarItem.AllApps -> "all_apps"
+                            is SidebarItem.App -> "${item.appInfo.packageName}/${item.appInfo.activityName}/${item.appInfo.userId}"
+                            is SidebarItem.Settings -> "settings"
+                        }
+                    },
+                ) { item ->
                     when (item) {
                         is SidebarItem.AllApps -> SidebarAllAppsPill(
                             appInfo = item.appInfo,

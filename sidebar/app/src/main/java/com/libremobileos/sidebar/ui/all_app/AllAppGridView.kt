@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -140,8 +141,10 @@ fun AllAppGridView(
                     }
                 }
                 else -> {
+                    val fontScale = LocalDensity.current.fontScale
+                    val minCellWidth = (84f * fontScale.coerceIn(1f, 1.5f)).dp
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 84.dp),
+                        columns = GridCells.Adaptive(minSize = minCellWidth),
                         contentPadding = PaddingValues(
                             start = startPad,
                             top = 8.dp,
@@ -215,7 +218,7 @@ fun AllAppGridItem(
             text = appInfo.label,
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
+            maxLines = 2,
             textAlign = TextAlign.Center,
             overflow = TextOverflow.Ellipsis,
         )
