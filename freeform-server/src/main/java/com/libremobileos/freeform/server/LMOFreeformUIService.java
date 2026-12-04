@@ -8,6 +8,7 @@ import android.hardware.display.DisplayManagerInternal;
 import android.os.Binder;
 import android.os.Handler;
 import android.os.IBinder;
+import android.os.Looper;
 import android.os.ServiceManager;
 import android.util.Slog;
 import android.view.Surface;
@@ -25,7 +26,7 @@ public class LMOFreeformUIService extends ILMOFreeformUIService.Stub {
     private DisplayManagerInternal displayManager = null;
     private LMOFreeformService lmoFreeformService = null;
     // private Handler uiHandler = null;
-    private Handler handler = new Handler();
+    private final Handler handler = new Handler(Looper.getMainLooper());
 
     public LMOFreeformUIService(Context context, DisplayManagerInternal displayManager, LMOFreeformService lmoFreeformService) {
         if (null == context || null == displayManager || null == lmoFreeformService) return;

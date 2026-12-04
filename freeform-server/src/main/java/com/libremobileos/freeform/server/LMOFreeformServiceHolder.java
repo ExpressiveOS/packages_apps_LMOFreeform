@@ -29,8 +29,8 @@ public class LMOFreeformServiceHolder {
     private static final String TAG = "LMOFreeform/LMOFreeformServiceManager";
 
     @SuppressLint("StaticFieldLeak")
-    private static LMOFreeformUIService lmoFreeformUIService = null;
-    private static LMOFreeformService lmoFreeformService = null;
+    private static volatile LMOFreeformUIService lmoFreeformUIService = null;
+    private static volatile LMOFreeformService lmoFreeformService = null;
 
     public static void init(LMOFreeformUIService uiService, LMOFreeformService freeformService) {
         lmoFreeformUIService = uiService;

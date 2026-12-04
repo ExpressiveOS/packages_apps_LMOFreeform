@@ -12,10 +12,10 @@ public class SystemServiceHolder {
 
     private static final String TAG = "LMOFreeform/SystemServiceHolder";
 
-    static IInputManager inputManagerService;
-    public static IActivityManager activityManager;
-    public static IActivityTaskManager activityTaskManager;
-    public static IWindowManager windowManager;
+    static volatile IInputManager inputManagerService;
+    public static volatile IActivityManager activityManager;
+    public static volatile IActivityTaskManager activityTaskManager;
+    public static volatile IWindowManager windowManager;
 
     static void init() {
         activityTaskManager = IActivityTaskManager.Stub.asInterface(ServiceManager.getService(Context.ACTIVITY_TASK_SERVICE));
