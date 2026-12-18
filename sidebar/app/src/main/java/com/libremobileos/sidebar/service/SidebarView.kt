@@ -455,6 +455,12 @@ class SidebarView(
             label = "sidebar_alpha",
         )
 
+        // Read animated State<Float> values in composable scope so RecomposeScope observes every
+        // frame tick instead of capturing stale initial values inside SideEffect.
+        val currentSlideOffset = slideOffset
+        val currentDockScale = dockScale
+        val currentDockAlpha = dockAlpha.coerceIn(0f, 1f)
+
         SideEffect {
             if (::composeView.isInitialized && isShowing) {
                 val w = composeView.width
@@ -463,14 +469,13 @@ class SidebarView(
                     composeView.pivotX = if (posX >= 0) w.toFloat() else 0f
                     composeView.pivotY = h * 0.5f
                 }
-                composeView.translationX = slideOffset
-                composeView.scaleX = dockScale
-                composeView.scaleY = dockScale
-                val clampedAlpha = dockAlpha.coerceIn(0f, 1f)
-                composeView.alpha = clampedAlpha
+                composeView.translationX = currentSlideOffset
+                composeView.scaleX = currentDockScale
+                composeView.scaleY = currentDockScale
+                composeView.alpha = currentDockAlpha
                 syncBlurDrawable(
                     blurActive = blurActive,
-                    alphaFraction = clampedAlpha,
+                    alphaFraction = currentDockAlpha,
                 )
             }
         }
